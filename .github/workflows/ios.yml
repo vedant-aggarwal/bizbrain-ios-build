@@ -1,0 +1,130 @@
+# Builds BizBrain for iPhone (with its home-screen widget) and uploads it to
+# TestFlight: App Store Connect app "BizBrain for Tally", com.norrita.bizbrain.
+# The app's source is NOT in this repo: src.bin is an encrypted archive of
+# bizbrain-rs crates/app at one commit (key in the SRC_KEY secret). This repo is
+# public only so macOS runner minutes are free; secrets go through env, compiler
+# output stays in files on the runner (only error lines are printed), and no IPA
+# or source is uploaded as an artifact.
+# Secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, SRC_KEY.
+name: iOS build
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to App Store Connect (TestFlight)
+        type: boolean
+        default: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source
+        env:
+          SRC_KEY: ${{ secrets.SRC_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SRC_KEY -in src.bin | tar -xzf - -C "$RUNNER_TEMP/app"
+          echo "APP=$RUNNER_TEMP/app" >> $GITHUB_ENV
+          cat build.txt
+      - name: Xcode 26 or newer
+        run: |
+          major() { xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1; }
+          if [ "$(major)" -lt 26 ]; then
+            pick=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+            [ -n "$pick" ] || { echo "No Xcode 26 on this runner"; exit 1; }
+            sudo xcode-select -s "$pick/Contents/Developer"
+          fi
+          xcodebuild -version
+      - name: Rust for iOS
+        run: |
+          rustup toolchain install stable --profile minimal >/dev/null
+          rustup target add aarch64-apple-ios >/dev/null
+          rustc --version
+      - name: Build the Rust app (static library)
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        run: |
+          cd "$APP"
+          if ! cargo build --release --lib --target aarch64-apple-ios --features mobile > "$RUNNER_TEMP/cargo.log" 2>&1; then
+            grep -E '^error|^ +--> ' "$RUNNER_TEMP/cargo.log" | head -40; exit 1
+          fi
+          ls -la target/aarch64-apple-ios/release/libbizbrain_app.a
+      - name: Xcode project
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen >/dev/null
+          cd "$APP/ios" && xcodegen generate
+      - name: App Store Connect key
+        if: ${{ inputs.upload }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          echo "ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" >> $GITHUB_ENV
+      - name: Signing certificate and profiles
+        if: ${{ inputs.upload }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+          python3 "$APP/scripts/ios_signing.py" setup
+      - name: Compile check (unsigned)
+        if: ${{ !inputs.upload }}
+        run: |
+          xcodebuild -project "$APP/ios/BizBrain.xcodeproj" -scheme BizBrain -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E 'error:|BUILD FAILED' "$RUNNER_TEMP/xcode.log" | head -30; exit 1; }
+          echo "BUILD SUCCEEDED"
+      - name: Archive
+        if: ${{ inputs.upload }}
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild -project "$APP/ios/BizBrain.xcodeproj" -scheme BizBrain -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/BizBrain.xcarchive \
+            DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            BB_PROFILE_APP="$BB_PROFILE_APP" BB_PROFILE_WIDGET="$BB_PROFILE_WIDGET" \
+            CURRENT_PROJECT_VERSION=$((100 + ${{ github.run_number }})) \
+            archive > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E 'error:|ARCHIVE FAILED' "$RUNNER_TEMP/xcode.log" | head -30; exit 1; }
+          test -d $RUNNER_TEMP/BizBrain.xcarchive && echo "ARCHIVE SUCCEEDED"
+      - name: Export and upload to TestFlight
+        if: ${{ inputs.upload }}
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > $RUNNER_TEMP/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.norrita.bizbrain</key><string>$BB_PROFILE_APP</string>
+              <key>com.norrita.bizbrain.widget</key><string>$BB_PROFILE_WIDGET</string>
+            </dict>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/BizBrain.xcarchive \
+            -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out \
+            -authenticationKeyPath $ASC_KEY_PATH \
+            -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID > "$RUNNER_TEMP/export.log" 2>&1 \
+            || { grep -E 'error|Error|FAILED' "$RUNNER_TEMP/export.log" | grep -v '^\s*$' | head -20; exit 1; }
+          echo "Uploaded build $((100 + ${{ github.run_number }})) of version $(grep MARKETING_VERSION "$APP/ios/project.yml" | head -1 | cut -d'"' -f2)"
+      - name: Remove the run's certificate and profiles
+        if: ${{ always() && inputs.upload }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: python3 "$APP/scripts/ios_signing.py" cleanup || true
