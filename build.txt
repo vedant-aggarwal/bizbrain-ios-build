@@ -1,1 +1,1 @@
-bizbrain-rs bbbe2ca (crates/app)
+bizbrain-rs 41a6a96 (crates/app)
