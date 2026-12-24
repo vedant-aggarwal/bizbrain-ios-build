@@ -18,10 +18,32 @@ on:
       runner:
         description: Mac to build on (macos-26, macos-15)
         default: macos-26
+      list:
+        description: Build nothing, only list the newest TestFlight builds
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  builds:
+    if: ${{ inputs.list }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest TestFlight builds
+        env:
+          SRC_KEY: ${{ secrets.SRC_KEY }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SRC_KEY -in src.bin | tar -xzf - -C "$RUNNER_TEMP/app"
+          export ASC_KEY_PATH="$RUNNER_TEMP/key.p8"; printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+          python3 "$RUNNER_TEMP/app/ios/scripts/ios_signing.py" builds
   ios:
+    if: ${{ !inputs.list }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
     steps:
