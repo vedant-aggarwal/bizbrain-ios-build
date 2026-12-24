@@ -28,14 +28,23 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         view.addSubview(web)
         web.load(URLRequest(url: URL(string: env["PROBE_URL"] ?? "about:blank")!))
         watchLayers()
-        for s in (env["PROBE_DUMP_AT"] ?? "10").split(separator: ",").compactMap({ Double($0) }) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + s) { self.dump("t=\(Int(s))") }
-        }
+        // Everything is timed from the end of the page load, so a slow machine does not measure an empty page.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { self.begin("no finish after 45 s") }
+        for m in (env["PROBE_MODE"] ?? "").split(separator: ",").map(String.init) where m.hasPrefix("pos:") { wantY = CGFloat(Double(m.dropFirst(4)) ?? 0) }
+    }
+
+    var begun = false
+    func begin(_ why: String) {
+        guard !begun else { return }
+        begun = true
+        log("begin (\(why))")
+        let last = (env["PROBE_DUMP_AT"] ?? "10").split(separator: ",").compactMap { Double($0) }
+        for s in last { DispatchQueue.main.asyncAfter(deadline: .now() + s) { self.dump("t=\(Int(s))") } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (last.max() ?? 10) + 2.5) { log("END deaths=\(self.deaths)") }
         // Modes: "scroll" = flick down the whole page; "pos:Y" = sit at Y (as after a reload);
         // "reload:S" = reload every S seconds, which is what a shopper does after a crash.
         for m in (env["PROBE_MODE"] ?? "").split(separator: ",").map(String.init) {
-            if m == "scroll" { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.flick() } }
-            if m.hasPrefix("pos:"), let y = Double(m.dropFirst(4)) { wantY = CGFloat(y) }
+            if m == "scroll" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.flick() } }
             if m.hasPrefix("reload:"), let s = Double(m.dropFirst(7)) {
                 Timer.scheduledTimer(withTimeInterval: s, repeats: true) { _ in log("reload"); self.web.reload() }
             }
@@ -83,7 +92,7 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
     }
 
     func webView(_ w: WKWebView, didCommit n: WKNavigation!) { log("commit \(w.url?.absoluteString ?? "")"); settle() }
-    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { log("finished") }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { log("finished"); begin("finished") }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { log("fail \(e.localizedDescription)") }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { log("fail \(e.localizedDescription)") }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {

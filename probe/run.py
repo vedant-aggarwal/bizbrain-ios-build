@@ -51,14 +51,15 @@ def one(name, url, mode, secs, js):
     env.update({
         "SIMCTL_CHILD_PROBE_URL": url, "SIMCTL_CHILD_PROBE_MODE": "" if mode == "-" else mode,
         "SIMCTL_CHILD_PROBE_JS": base64.b64encode(code.encode()).decode(),
-        "SIMCTL_CHILD_PROBE_DUMP_AT": f"4,{int(secs) - 3}", "SIMCTL_CHILD_PROBE_TOP": "1" if name.startswith("base") or name.startswith("fix") else "0",
+        "SIMCTL_CHILD_PROBE_DUMP_AT": f"1,3,{int(secs)}", "SIMCTL_CHILD_PROBE_TOP": "1" if name.startswith(("base", "fix")) else "0",
     })
     before = set(procs())
     log = open(OUT / f"{name}.log", "w")
     p = subprocess.Popen(["xcrun", "simctl", "launch", "--console", UDID, "local.webprobe"], env=env, stdout=log, stderr=subprocess.STDOUT)
     t0 = time.time()
     series, peak, dumped = [], {}, False
-    while time.time() - t0 < int(secs):
+    done = lambda: "END deaths" in (OUT / f"{name}.log").read_text(errors="replace")
+    while time.time() - t0 < int(secs) * 2 + 70 and not done():
         now = {}
         for pid, kind in procs().items():
             u = usage(pid)
