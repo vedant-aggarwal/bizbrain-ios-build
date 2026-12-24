@@ -1,4 +1,4 @@
-# After the 24 Dec fix
+# Rows as their own stacking context (isolation), on top of the 24 Dec fix
 warm | https://miniaturebazar.in/policies/terms | - | 10 | -
-fix-home | https://miniaturebazar.in/ | - | 15 | -
-fix-scroll | https://miniaturebazar.in/ | scroll | 36 | -
+fix-iso-home | https://miniaturebazar.in/ | - | 15 | iso.js
+fix-iso-scroll | https://miniaturebazar.in/ | scroll | 36 | iso.js

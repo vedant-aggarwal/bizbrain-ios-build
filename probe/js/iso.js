@@ -1,0 +1,1 @@
+(function(){const s=new CSSStyleSheet();s.replaceSync(".mb :is(.cats,.ban-track,.rail,.reels,.yt-row,.kit-row,.ct-more,.occ-row,.fam-row,.rev-row,.rev-cards,.gal-track,.looks,.rp-imgs,.chips){isolation:isolate}");document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})();

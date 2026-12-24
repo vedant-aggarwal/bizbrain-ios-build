@@ -1,3 +1,4 @@
 warm | https://miniaturebazar.in/policies/terms | - | 10 | -
-fix-pos | https://miniaturebazar.in/ | pos:1900 | 15 | -
-fix-light | https://miniaturebazar.in/ | scroll | 36 | light.js
+fix-product | https://miniaturebazar.in/products/grey-and-orange-set-of-2-doll-style-miniature-figurine | scroll | 26 | -
+fix-iso-product | https://miniaturebazar.in/products/grey-and-orange-set-of-2-doll-style-miniature-figurine | scroll | 26 | iso.js
+fix-iso-noballoons | https://miniaturebazar.in/ | - | 15 | iso-no-balloons.js
