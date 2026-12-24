@@ -178,13 +178,22 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
     }
 }
 
-final class App: UIResponder, UIApplicationDelegate {
+// iOS 27 refuses to start an app without scenes.
+final class Scene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ s: UIScene, willConnectTo session: UISceneSession, options o: UIScene.ConnectionOptions) {
+        guard let ws = s as? UIWindowScene else { return }
+        window = UIWindow(windowScene: ws)
         window!.rootViewController = ProbeVC()
         window!.makeKeyAndVisible()
-        return true
+    }
+}
+
+final class App: UIResponder, UIApplicationDelegate {
+    func application(_ a: UIApplication, configurationForConnecting s: UISceneSession, options o: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let c = UISceneConfiguration(name: "Default", sessionRole: s.role)
+        c.delegateClass = Scene.self
+        return c
     }
 }
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(App.self))
