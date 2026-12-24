@@ -1,0 +1,16 @@
+# name | url | scroll | seconds | js
+warm | https://miniaturebazar.in/policies/terms | 0 | 12 | -
+base-home | https://miniaturebazar.in/ | 0 | 24 | -
+base-home-scroll | https://miniaturebazar.in/ | 1 | 42 | -
+v-no-reveal-blur | https://miniaturebazar.in/ | 0 | 20 | no-reveal-blur.js
+v-no-reveal | https://miniaturebazar.in/ | 0 | 20 | no-reveal.js
+v-no-clones | https://miniaturebazar.in/ | 0 | 20 | no-clones.js
+v-no-backdrop | https://miniaturebazar.in/ | 0 | 20 | no-backdrop.js
+v-no-filter | https://miniaturebazar.in/ | 0 | 20 | no-filter.js
+v-no-anim | https://miniaturebazar.in/ | 0 | 20 | no-anim.js
+v-no-balloons | https://miniaturebazar.in/ | 0 | 20 | no-balloons.js
+v-no-orbs | https://miniaturebazar.in/ | 0 | 20 | no-orbs.js
+v-no-video | https://miniaturebazar.in/ | 0 | 20 | no-video.js
+base-about | https://miniaturebazar.in/pages/about | 0 | 18 | -
+base-category | https://miniaturebazar.in/category/miniatures | 0 | 18 | -
+base-product | https://miniaturebazar.in/products/grey-and-orange-set-of-2-doll-style-miniature-figurine | 0 | 18 | -

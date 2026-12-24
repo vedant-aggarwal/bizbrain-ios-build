@@ -1,0 +1,1 @@
+(function(){const s=new CSSStyleSheet();s.replaceSync("*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}");document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})();

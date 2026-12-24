@@ -1,0 +1,1 @@
+(function(){const s=new CSSStyleSheet();s.replaceSync(".mb .rv,.mb .rv *{opacity:1!important;transform:none!important;filter:none!important;transition:none!important}");document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})();
