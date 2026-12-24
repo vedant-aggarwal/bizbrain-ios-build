@@ -78,6 +78,8 @@ jobs:
           xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "BizBrain" AND messageType >= 16' 2>/dev/null | grep -viE "nw_|boringssl|quic" | tail -120 > /tmp/shots/app-log.txt || true
           cp ~/Library/Logs/DiagnosticReports/BizBrain* /tmp/shots/ 2>/dev/null || true
           ls -la /tmp/shots | head -60
+          # small enough to fetch over a slow line
+          for f in /tmp/shots/[0-9]*.png; do sips -Z 1200 -s format jpeg -s formatOptions 72 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
