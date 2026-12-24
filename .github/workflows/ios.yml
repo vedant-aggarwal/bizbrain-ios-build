@@ -1,7 +1,8 @@
 # Builds BizBrain for iPhone (with its home-screen widget) and uploads it to
 # TestFlight: App Store Connect app "BizBrain for Tally", com.norrita.bizbrain.
+# Branch silk: the Swift shell round the live pages (bizbrain-rs ios/).
 # The app's source is NOT in this repo: src.bin is an encrypted archive of
-# bizbrain-rs crates/app at one commit (key in the SRC_KEY secret). This repo is
+# bizbrain-rs at one commit (key in the SRC_KEY secret). This repo is
 # public only so macOS runner minutes are free; secrets go through env, compiler
 # output stays in files on the runner (only error lines are printed), and no IPA
 # or source is uploaded as an artifact.
@@ -14,12 +15,12 @@ on:
         description: Upload to App Store Connect (TestFlight)
         type: boolean
         default: true
-env:
-  CARGO_TERM_COLOR: never
+permissions:
+  contents: read
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Source
@@ -39,20 +40,6 @@ jobs:
             sudo xcode-select -s "$pick/Contents/Developer"
           fi
           xcodebuild -version
-      - name: Rust for iOS
-        run: |
-          rustup toolchain install stable --profile minimal >/dev/null
-          rustup target add aarch64-apple-ios >/dev/null
-          rustc --version
-      - name: Build the Rust app (static library)
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-        run: |
-          cd "$APP"
-          if ! cargo build --release --lib --target aarch64-apple-ios --features mobile > "$RUNNER_TEMP/cargo.log" 2>&1; then
-            grep -E '^error|^ +--> ' "$RUNNER_TEMP/cargo.log" | head -40; exit 1
-          fi
-          ls -la target/aarch64-apple-ios/release/libbizbrain_app.a
       - name: Xcode project
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen >/dev/null
@@ -73,7 +60,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography
-          python3 "$APP/scripts/ios_signing.py" setup
+          python3 "$APP/ios/scripts/ios_signing.py" setup
       - name: Compile check (unsigned)
         if: ${{ !inputs.upload }}
         run: |
@@ -127,4 +114,4 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: python3 "$APP/scripts/ios_signing.py" cleanup || true
+        run: python3 "$APP/ios/scripts/ios_signing.py" cleanup || true

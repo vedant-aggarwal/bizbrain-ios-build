@@ -1,76 +1,53 @@
-# Runs BizBrain's made-up sample shop (the `demo` build, which never calls the
-# API) in an iPhone simulator on a macOS runner and saves screenshots: the
-# stack at rest in light and dark, and chosen cards opened at launch through
-# BB_LIFT. Nothing is signed or sent to Apple. The artifact holds only the
-# screenshots and the app's own log lines, never the source or an app build.
+# Checks BizBrain for iPhone in a simulator on a macOS runner, against a made-up
+# shop served on the same machine: signs in, looks round, types, scans, goes
+# offline, adds the widget. Nothing is signed or sent to Apple. The artifact
+# holds only screenshots of the made-up shop and the checks' own log lines.
 name: Simulator screenshots
 on:
   workflow_dispatch:
     inputs:
-      cards:
-        description: Cards to open, one shot each (indexes; 0 = sale)
-        default: "0 1 4 5"
+      runner:
+        description: Mac to run on
+        default: macos-26
+      only:
+        description: Only these checks (xcodebuild -only-testing), or all
+        default: ""
 permissions:
   contents: read
-env:
-  CARGO_TERM_COLOR: never
 jobs:
   sim:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Source
         env:
           SRC_KEY: ${{ secrets.SRC_KEY }}
         run: |
-          mkdir -p "$RUNNER_TEMP/app"
+          mkdir -p "$RUNNER_TEMP/app" /tmp/shop /tmp/shots
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SRC_KEY -in src.bin | tar -xzf - -C "$RUNNER_TEMP/app"
           echo "APP=$RUNNER_TEMP/app" >> $GITHUB_ENV
+          cp -r "$RUNNER_TEMP/app/shop/." /tmp/shop/ && gunzip -kf /tmp/shop/today.json.gz
           cat build.txt
-      - name: Xcode 26 or newer
+      - name: Xcode project
         run: |
-          major() { xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1; }
-          if [ "$(major)" -lt 26 ]; then
-            pick=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-            [ -n "$pick" ] || { echo "No Xcode 26 on this runner"; exit 1; }
-            sudo xcode-select -s "$pick/Contents/Developer"
-          fi
           xcodebuild -version
-      - name: Rust for the simulator
-        run: |
-          rustup toolchain install stable --profile minimal >/dev/null
-          rustup target add aarch64-apple-ios-sim >/dev/null
-          rustc --version
-      - name: Build the Rust app (demo, simulator)
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-        run: |
-          cd "$APP"
-          if ! cargo build --release --lib --target aarch64-apple-ios-sim --features mobile,demo > "$RUNNER_TEMP/cargo.log" 2>&1; then
-            grep -E '^error|^ +--> ' "$RUNNER_TEMP/cargo.log" | head -40; exit 1
-          fi
-          ls -la target/aarch64-apple-ios-sim/release/libbizbrain_app.a
-      - name: Xcode build for the simulator
-        run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen >/dev/null
-          cd "$APP/ios" && xcodegen generate
-          xcodebuild -project "$APP/ios/BizBrain.xcodeproj" -scheme BizBrain -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
-            ARCHS=arm64 LIBRARY_SEARCH_PATHS="$APP/target/aarch64-apple-ios-sim/release" CODE_SIGNING_ALLOWED=NO \
-            build > "$RUNNER_TEMP/xcode.log" 2>&1 \
-            || { grep -E 'error:|BUILD FAILED' "$RUNNER_TEMP/xcode.log" | head -30; exit 1; }
-          ls "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/"
-      - name: Screenshots
-        env:
-          CARDS: ${{ inputs.cards }}
+          # the made-up shop is served over plain http on this machine
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/ios/BizBrain/Info.plist"
+          cd "$APP/ios" && xcodegen generate --quiet
+      - name: The made-up shop
+        run: |
+          nohup python3 "$APP/ios/demo/serve.py" "$APP/web" /tmp/shop 8080 > /tmp/shots/server.log 2>&1 &
+          sleep 2 && curl -s -o /dev/null -w "shop %{http_code}\n" http://127.0.0.1:8080/
+      - name: Simulator
         run: |
           pick=$(xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
           devs = json.load(sys.stdin)["devices"]
           ver = lambda rt: tuple(int(x) for x in re.findall(r"\d+", rt.rsplit(".", 1)[-1]))
           ios = sorted(((rt, d) for rt, ds in devs.items() if "iOS" in rt for d in ds), key=lambda p: ver(p[0]))
-          for pat in (r"iPhone \d+", r"iPhone \d+ Pro"):
+          for pat in (r"iPhone \d+ Pro", r"iPhone \d+"):
               hits = [(rt, d) for rt, d in ios if re.fullmatch(pat, d["name"])]
               if hits:
                   rt, d = hits[-1]
@@ -78,38 +55,32 @@ jobs:
                   break
           ')
           [ -n "$pick" ] || { echo "No iPhone simulator"; exit 1; }
-          UDID=${pick%% *}
-          echo "Simulator: ${pick#* }"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b > /dev/null
-          xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/BizBrain.app"
-          xcrun simctl status_bar "$UDID" override --time "5:45" --batteryState charged --batteryLevel 100 || true
-          mkdir -p shots
-          echo "${pick#* }" > shots/device.txt
-          shot() {  # name appearance [card]
-            xcrun simctl terminate "$UDID" com.norrita.bizbrain > /dev/null 2>&1 || true
-            xcrun simctl ui "$UDID" appearance "$2"
-            if [ -n "${3:-}" ]; then
-              out=$(SIMCTL_CHILD_BB_LIFT="$3" xcrun simctl launch "$UDID" com.norrita.bizbrain)
-            else
-              out=$(xcrun simctl launch "$UDID" com.norrita.bizbrain)
-            fi
-            pid=${out##*: }
-            sleep "${WAIT:-10}"
-            if ps -p "$pid" > /dev/null 2>&1; then state=running; else state=EXITED; fi
-            xcrun simctl io "$UDID" screenshot "shots/$1.png" > /dev/null 2>&1
-            echo "$1: $state" | tee -a shots/status.txt
-          }
-          WAIT=20 shot rest-light light
-          shot rest-dark dark
-          for c in $CARDS; do shot "card$c-light" light "$c"; done
-          shot card0-dark dark 0
-          xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "BizBrain"' 2>/dev/null | tail -200 > shots/app-log.txt || true
-          cp ~/Library/Logs/DiagnosticReports/BizBrain* shots/ 2>/dev/null || true
-          ls -la shots
+          echo "UDID=${pick%% *}" >> $GITHUB_ENV
+          echo "Simulator: ${pick#* }" | tee /tmp/shots/device.txt
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "${pick%% *}" && xcrun simctl bootstatus "${pick%% *}" -b > /dev/null
+          xcrun simctl status_bar "${pick%% *}" override --time "5:42" --batteryState charged --batteryLevel 100 || true
+      - name: Checks
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=(); for t in $ONLY; do args+=("-only-testing:$t"); done
+          set +e
+          xcodebuild test -project "$APP/ios/BizBrain.xcodeproj" -scheme Checks -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
+            -parallel-testing-enabled NO "${args[@]}" > "$RUNNER_TEMP/xcode.log" 2>&1
+          code=$?
+          sed "s#$RUNNER_TEMP#.#g" "$RUNNER_TEMP/xcode.log" | grep -E "error:|warning: .*(nearly matches|never)|Test Case .*(passed|failed|skipped)|\*\* |^day:" | sort -u | head -70 | tee /tmp/shots/result.txt
+          exit $code
+      - name: The app's own log
+        if: always()
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "BizBrain" AND messageType >= 16' 2>/dev/null | grep -viE "nw_|boringssl|quic" | tail -120 > /tmp/shots/app-log.txt || true
+          cp ~/Library/Logs/DiagnosticReports/BizBrain* /tmp/shots/ 2>/dev/null || true
+          ls -la /tmp/shots | head -60
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shots
-          path: shots
-          retention-days: 7
+          path: /tmp/shots
+          retention-days: 3
