@@ -11,11 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # iOS 27: {runner: xcode-27, ios: "27.2"} (long queue). iOS 26: {runner: macos-26, ios: "26.5"}.
+        target: [{runner: macos-26, ios: "26.5"}]
         runs: [runs-a.txt, runs-b.txt]
-    runs-on: xcode-27
+    runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 40
     env:
-      IOS: "27.2"
+      IOS: ${{ matrix.target.ios }}
     steps:
       - uses: actions/checkout@v4
       - name: Build the test app
@@ -57,6 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe-${{ matrix.runs }}
+          name: probe-${{ matrix.target.ios }}-${{ matrix.runs }}
           path: out
           retention-days: 14
