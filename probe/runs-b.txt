@@ -1,0 +1,11 @@
+# One suspect off at a time, at the spot where the phone died
+warm | https://miniaturebazar.in/policies/terms | - | 12 | -
+base-reload | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | -
+v-no-video | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-video.js
+v-no-backdrop | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-backdrop.js
+v-no-reveal-blur | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-reveal-blur.js
+v-no-reveal | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-reveal.js
+v-no-clones | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-clones.js
+v-no-balloons | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-balloons.js
+v-no-anim | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-anim.js
+v-no-filter | https://miniaturebazar.in/ | pos:1900,reload:6 | 26 | no-filter.js

@@ -30,11 +30,30 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         for s in (env["PROBE_DUMP_AT"] ?? "10").split(separator: ",").compactMap({ Double($0) }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + s) { self.dump("t=\(Int(s))") }
         }
-        if env["PROBE_SCROLL"] == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                self.web.evaluateJavaScript("(function(){let y=0;const id=setInterval(()=>{y+=innerHeight*.7;scrollTo({top:y,behavior:'smooth'});if(y>=document.documentElement.scrollHeight-innerHeight)clearInterval(id)},800)})();0")
+        // Modes: "scroll" = flick down the whole page; "pos:Y" = sit at Y (as after a reload);
+        // "reload:S" = reload every S seconds, which is what a shopper does after a crash.
+        for m in (env["PROBE_MODE"] ?? "").split(separator: ",").map(String.init) {
+            if m == "scroll" { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.flick() } }
+            if m.hasPrefix("pos:"), let y = Double(m.dropFirst(4)) { wantY = CGFloat(y) }
+            if m.hasPrefix("reload:"), let s = Double(m.dropFirst(7)) {
+                Timer.scheduledTimer(withTimeInterval: s, repeats: true) { _ in log("reload"); self.web.reload() }
             }
         }
+    }
+
+    var wantY: CGFloat = 0
+    func flick() {
+        let sv = web.scrollView
+        let maxY = sv.contentSize.height - sv.bounds.height
+        guard sv.contentOffset.y < maxY - 5 else { log("bottom"); return }
+        sv.setContentOffset(CGPoint(x: 0, y: min(maxY, sv.contentOffset.y + 420)), animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { self.flick() }
+    }
+    func settle(_ tries: Int = 0) {
+        guard wantY > 0, tries < 40 else { return }
+        let sv = web.scrollView
+        if sv.contentSize.height > wantY + sv.bounds.height { sv.setContentOffset(CGPoint(x: 0, y: wantY), animated: false); log("at y=\(Int(wantY))"); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.settle(tries + 1) }
     }
 
     // Room for a browser's own bars, as in the shopper's screenshot.
@@ -43,14 +62,14 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         web.frame = CGRect(x: 0, y: 105, width: view.bounds.width, height: view.bounds.height - 105 - 95)
     }
 
-    func webView(_ w: WKWebView, didCommit n: WKNavigation!) { log("commit \(w.url?.absoluteString ?? "")") }
+    func webView(_ w: WKWebView, didCommit n: WKNavigation!) { log("commit \(w.url?.absoluteString ?? "")"); settle() }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) { log("finished") }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { log("fail \(e.localizedDescription)") }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { log("fail \(e.localizedDescription)") }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         deaths += 1
         log("WEB PROCESS DIED (\(deaths))")
-        if deaths < 3 { w.reload() }
+        if deaths < 6 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { w.reload() } }
     }
 
     func dump(_ label: String) {

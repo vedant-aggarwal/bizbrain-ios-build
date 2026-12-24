@@ -1,0 +1,9 @@
+# As it is live today
+warm | https://miniaturebazar.in/policies/terms | - | 12 | -
+base-home | https://miniaturebazar.in/ | - | 16 | -
+base-pos | https://miniaturebazar.in/ | pos:1900 | 16 | -
+base-reload | https://miniaturebazar.in/ | pos:1900,reload:6 | 32 | -
+base-scroll | https://miniaturebazar.in/ | scroll | 36 | -
+base-livecall | https://miniaturebazar.in/live-call | - | 14 | -
+base-about | https://miniaturebazar.in/pages/about | scroll | 24 | -
+base-category | https://miniaturebazar.in/category/miniatures | scroll | 24 | -

@@ -1,6 +1,6 @@
 """Runs each line of probe/runs.txt in the simulator and records what the web process costs per second.
 
-runs.txt:  name | url | scroll(0/1) | seconds | JS file under probe/js (or -)
+runs*.txt:  name | url | mode (-, scroll, pos:2000, reload:6; comma for several) | seconds | JS file under probe/js (or -)
 """
 import base64, ctypes, os, pathlib, re, subprocess, sys, threading, time
 
@@ -43,13 +43,13 @@ def sim(*a, **k):
     return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True, **k)
 
 
-def one(name, url, scroll, secs, js):
+def one(name, url, mode, secs, js):
     sim("terminate", UDID, "local.webprobe")
     time.sleep(1.5)
     code = (HERE / "js" / js).read_text() if js != "-" else ""
     env = dict(os.environ)
     env.update({
-        "SIMCTL_CHILD_PROBE_URL": url, "SIMCTL_CHILD_PROBE_SCROLL": scroll,
+        "SIMCTL_CHILD_PROBE_URL": url, "SIMCTL_CHILD_PROBE_MODE": "" if mode == "-" else mode,
         "SIMCTL_CHILD_PROBE_JS": base64.b64encode(code.encode()).decode(),
         "SIMCTL_CHILD_PROBE_DUMP_AT": f"4,{int(secs) - 3}", "SIMCTL_CHILD_PROBE_TOP": "1" if name.startswith("base") or name.startswith("fix") else "0",
     })
@@ -77,10 +77,8 @@ def one(name, url, scroll, secs, js):
                 if kind in ("WebContent", "GPU") and (usage(pid) or (0,))[0] > 60 * 1048576:
                     f = subprocess.run(["footprint", str(pid)], capture_output=True, text=True).stdout
                     (OUT / f"{name}.{kind}.{pid}.footprint.txt").write_text(f)
-        if len(series) in (12, 40):
-            sim("io", UDID, "screenshot", str(OUT / f"{name}-{len(series)}.png"))
         time.sleep(0.35)
-    sim("io", UDID, "screenshot", str(OUT / f"{name}-end.png"))
+    sim("io", UDID, "screenshot", "--type=jpeg", str(OUT / f"{name}-end.jpg"))
     sim("terminate", UDID, "local.webprobe")
     p.wait(timeout=20)
     log.close()
@@ -89,11 +87,11 @@ def one(name, url, scroll, secs, js):
     (OUT / f"{name}.series.csv").write_text("\n".join(f"{t:.1f}," + ",".join(f"{k}={v:.0f}" for k, v in sorted(n.items())) for t, n in series))
     print(f"## {name:26s} peak web {peak.get('WebContent', 0):6.0f} MB (lifetime {peak.get('WebContent_life', 0):.0f})  gpu {peak.get('GPU', 0):6.0f}  app {peak.get('App', 0):6.0f}  deaths {deaths}", flush=True)
     for line in txt.splitlines():
-        if any(w in line for w in ("LAYERS", "PAGE", "DIED", "fail", "MB in")):
+        if any(w in line for w in ("LAYERS", "PAGE", "DIED", "fail", "bottom")):
             print("   " + line[:420], flush=True)
 
 
-runs = [l for l in (HERE / "runs.txt").read_text().splitlines() if l.strip() and not l.startswith("#")]
+runs = [l for l in (HERE / (sys.argv[3] if len(sys.argv) > 3 else "runs.txt")).read_text().splitlines() if l.strip() and not l.startswith("#")]
 for r in runs:
     try:
         one(*[x.strip() for x in r.split("|")])

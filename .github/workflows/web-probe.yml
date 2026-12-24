@@ -1,6 +1,6 @@
-# Opens the pages in probe/runs.txt in an iPhone simulator and prints how much memory each one takes.
-# Runs on a push to this branch. No secrets, no signing: it only loads public web pages.
-name: Web page memory on iPhone
+# Opens the pages in probe/runs-*.txt in an iPhone simulator and prints how much memory each one takes and
+# whether the page's process dies. Runs on a push to this branch. No secrets, no signing: public pages only.
+name: Web page check on iPhone
 on:
   push:
     branches: [web-probe]
@@ -8,26 +8,32 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runs: [runs-a.txt, runs-b.txt]
+    runs-on: xcode-27
     timeout-minutes: 40
+    env:
+      IOS: "27.2"
     steps:
       - uses: actions/checkout@v4
       - name: Build the test app
         run: |
+          sudo xcode-select -s "/Applications/Xcode_$IOS.app/Contents/Developer"
           xcodebuild -version
           mkdir -p "$RUNNER_TEMP/Probe.app"
           cp probe/Info.plist "$RUNNER_TEMP/Probe.app/"
-          xcrun -sdk iphonesimulator swiftc -O -target arm64-apple-ios17.0-simulator probe/main.swift -o "$RUNNER_TEMP/Probe.app/Probe"
+          xcrun -sdk iphonesimulator swiftc -O -swift-version 5 -target arm64-apple-ios17.0-simulator probe/main.swift -o "$RUNNER_TEMP/Probe.app/Probe"
           codesign -s - --force "$RUNNER_TEMP/Probe.app"
       - name: Start an iPhone
         run: |
           pick=$(xcrun simctl list devices available -j | python3 -c '
-          import json, re, sys
+          import json, os, re, sys
           devs = json.load(sys.stdin)["devices"]
-          ver = lambda rt: tuple(int(x) for x in re.findall(r"\d+", rt.rsplit(".", 1)[-1]))
-          ios = sorted(((rt, d) for rt, ds in devs.items() if "iOS" in rt for d in ds), key=lambda p: ver(p[0]))
+          want = os.environ["IOS"].replace(".", "-")
           for pat in (r"iPhone \d+ Pro", r"iPhone \d+"):
-              hits = [(rt, d) for rt, d in ios if re.fullmatch(pat, d["name"])]
+              hits = [(rt, d) for rt, ds in devs.items() if "iOS-" + want in rt for d in ds if re.fullmatch(pat, d["name"])]
               if hits:
                   rt, d = hits[-1]
                   print(d["udid"], d["name"], rt.rsplit(".", 1)[-1])
@@ -40,16 +46,17 @@ jobs:
           xcrun simctl bootstatus "${pick%% *}" -b > /dev/null
           xcrun simctl install "${pick%% *}" "$RUNNER_TEMP/Probe.app"
       - name: Measure
-        run: python3 probe/run.py "$UDID" out
+        run: python3 probe/run.py "$UDID" out ${{ matrix.runs }}
       - name: Crash reports
         if: always()
         run: |
           mkdir -p out/crash
-          find ~/Library/Logs/DiagnosticReports -name '*WebKit*' -newer probe/runs.txt -exec cp {} out/crash/ \; 2>/dev/null || true
-          ls out/crash
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports \( -name '*WebKit*' -o -name '*backboard*' -o -name '*Probe*' \) -newer probe/run.py -exec cp {} out/crash/ \; 2>/dev/null || true
+          ls -la out/crash
+          for f in out/crash/*.ips; do [ -f "$f" ] || continue; echo "=== $f"; python3 probe/crash.py "$f"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe
+          name: probe-${{ matrix.runs }}
           path: out
           retention-days: 14
