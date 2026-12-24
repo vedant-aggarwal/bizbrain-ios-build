@@ -31,6 +31,9 @@ jobs:
           cat build.txt
       - name: Xcode project
         run: |
+          if [ "$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)" -lt 26 ]; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          fi
           xcodebuild -version
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen >/dev/null
           # the made-up shop is served over plain http on this machine
