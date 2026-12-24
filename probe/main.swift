@@ -27,6 +27,7 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         web.navigationDelegate = self
         view.addSubview(web)
         web.load(URLRequest(url: URL(string: env["PROBE_URL"] ?? "about:blank")!))
+        watchLayers()
         for s in (env["PROBE_DUMP_AT"] ?? "10").split(separator: ",").compactMap({ Double($0) }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + s) { self.dump("t=\(Int(s))") }
         }
@@ -38,6 +39,25 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
             if m.hasPrefix("reload:"), let s = Double(m.dropFirst(7)) {
                 Timer.scheduledTimer(withTimeInterval: s, repeats: true) { _ in log("reload"); self.web.reload() }
             }
+        }
+    }
+
+    // Ten times a second: how many layers exist and how many megabytes of pixels they hold. The burst
+    // right after load lasts under a second, so a dump at a fixed time misses it.
+    var peak = (mb: 0.0, painted: 0, total: 0, at: 0.0), series: [String] = [], ticks = 0
+    func watchLayers() {
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            var n = 0, p = 0, px = 0.0
+            func walk(_ l: CALayer) {
+                n += 1
+                if l.contents != nil { let s = l.contentsScale; p += 1; px += Double(l.bounds.width * s * l.bounds.height * s) }
+                l.sublayers?.forEach(walk)
+            }
+            walk(self.web.layer)
+            let mb = px * 4 / 1048576, t = Date().timeIntervalSince(t0)
+            if mb > self.peak.mb { self.peak = (mb, p, n, t) }
+            self.ticks += 1
+            if self.ticks % 4 == 0 { self.series.append(String(format: "%.1fs:%d/%d/%.0f", t, n, p, mb)) }
         }
     }
 
@@ -73,6 +93,8 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
     }
 
     func dump(_ label: String) {
+        log(String(format: "PEAK %@ %.0fMB in %d painted of %d layers at %.1fs", label, peak.mb, peak.painted, peak.total, peak.at))
+        log("SERIES total/painted/MB " + series.joined(separator: " ")); series = []
         var n = 0, painted = 0, backdrop = 0, filtered = 0
         var px = 0.0
         var rows: [(Double, String)] = []

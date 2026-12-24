@@ -68,8 +68,8 @@ def one(name, url, mode, secs, js):
             now[kind] = max(now.get(kind, 0), mb)
             if pid not in before or kind != "WebContent":
                 peak[kind] = max(peak.get(kind, 0), mb)
-            if kind == "WebContent" and pid not in before:
-                peak["WebContent_life"] = max(peak.get("WebContent_life", 0), u[1] / 1048576)
+            if pid not in before:
+                peak[kind + "_life"] = max(peak.get(kind + "_life", 0), u[1] / 1048576)
         series.append((time.time() - t0, now))
         if not dumped and time.time() - t0 > 12 and name.startswith(("base", "fix")):
             dumped = True
@@ -85,10 +85,10 @@ def one(name, url, mode, secs, js):
     txt = (OUT / f"{name}.log").read_text(errors="replace")
     deaths = txt.count("WEB PROCESS DIED")
     (OUT / f"{name}.series.csv").write_text("\n".join(f"{t:.1f}," + ",".join(f"{k}={v:.0f}" for k, v in sorted(n.items())) for t, n in series))
-    print(f"## {name:26s} peak web {peak.get('WebContent', 0):6.0f} MB (lifetime {peak.get('WebContent_life', 0):.0f})  gpu {peak.get('GPU', 0):6.0f}  app {peak.get('App', 0):6.0f}  deaths {deaths}", flush=True)
+    print(f"## {name:26s} peak web {peak.get('WebContent', 0):6.0f} MB (lifetime {peak.get('WebContent_life', 0):.0f})  gpu {peak.get('GPU', 0):6.0f} (lifetime {peak.get('GPU_life', 0):.0f})  app {peak.get('App', 0):6.0f}  deaths {deaths}", flush=True)
     for line in txt.splitlines():
-        if any(w in line for w in ("LAYERS", "PAGE", "DIED", "fail", "bottom")):
-            print("   " + line[:420], flush=True)
+        if any(w in line for w in ("LAYERS", "PEAK", "SERIES", "PAGE", "DIED", "fail", "bottom")):
+            print("   " + line[:1500], flush=True)
 
 
 runs = [l for l in (HERE / (sys.argv[3] if len(sys.argv) > 3 else "runs.txt")).read_text().splitlines() if l.strip() and not l.startswith("#")]

@@ -1,0 +1,1 @@
+(function(){const s=new CSSStyleSheet();s.replaceSync(".mb .rv,.mb .rv *{opacity:1!important;transform:none!important;filter:none!important;transition:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}[data-clone]{display:none!important}");document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})();
