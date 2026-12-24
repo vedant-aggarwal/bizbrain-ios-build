@@ -1,3 +1,3 @@
-# The live page after the 24 Dec fixes: secs = seconds after the page has loaded
-fix-home | https://miniaturebazar.in/ | - | 12 | -
-fix-scroll | https://miniaturebazar.in/ | scroll | 30 | -
+# The version that died on the phone (a private copy, up for a few hours) against the live one, same iPhone
+base-old-scroll | https://baseball-complete-click-mothers.trycloudflare.com/ | scroll | 30 | -
+fix-new-scroll | https://miniaturebazar.in/ | scroll | 30 | -

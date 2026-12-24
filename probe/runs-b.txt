@@ -1,2 +1,2 @@
-fix-pos | https://miniaturebazar.in/ | pos:1900 | 12 | -
-fix-light | https://miniaturebazar.in/ | scroll | 30 | light.js
+base-old-reload | https://baseball-complete-click-mothers.trycloudflare.com/ | pos:1900,reload:7 | 34 | -
+fix-new-reload | https://miniaturebazar.in/ | pos:1900,reload:7 | 34 | -
