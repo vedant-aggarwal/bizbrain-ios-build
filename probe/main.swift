@@ -92,6 +92,39 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         if deaths < 6 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { w.reload() } }
     }
 
+    /// Which part of the page owns the layers: one line per section, with the kinds and sizes it is made of.
+    func bySection(_ label: String) {
+        struct L { var y: Double; var kind: String; var w: Int; var h: Int; var name: String; var painted: Bool }
+        var all: [L] = []
+        func walk(_ l: CALayer) {
+            let r = l.convert(l.bounds, to: web.scrollView.layer)
+            let kind = l.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: l))
+            all.append(L(y: Double(r.midY), kind: kind, w: Int(l.bounds.width), h: Int(l.bounds.height), name: l.name ?? "", painted: l.contents != nil))
+            l.sublayers?.forEach(walk)
+        }
+        walk(web.layer)
+        web.evaluateJavaScript("""
+        JSON.stringify([...document.querySelectorAll('#main>*,.top,.tabbar,.wa-fab')].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.height),(e.className||e.tagName).toString().slice(0,34)]}))
+        """) { r, _ in
+            guard let t = r as? String, let d = t.data(using: .utf8), let secs = try? JSONSerialization.jsonObject(with: d) as? [[Any]] else { return }
+            func line(_ who: String, _ ls: [L]) {
+                guard ls.count > 5 else { return }
+                func top(_ key: (L) -> String, _ n: Int) -> String {
+                    Dictionary(grouping: ls, by: key).map { ($0.key, $0.value.count) }.sorted { $0.1 > $1.1 }.prefix(n).map { "\($0.0)x\($0.1)" }.joined(separator: " ")
+                }
+                log("SECTION \(label) \(ls.count) layers, \(ls.filter { $0.painted }.count) painted | \(who) | \(top({ $0.kind }, 5)) | sizes \(top({ "\($0.w)*\($0.h)" }, 9)) | names \(top({ String($0.name.prefix(60)) }, 6))")
+            }
+            var used = 0
+            for s in secs where (s[2] as? String ?? "").contains("sr-only") == false {
+                let y = (s[0] as? Double) ?? 0, h = (s[1] as? Double) ?? 0
+                let mine = all.filter { $0.y >= y && $0.y < y + h }
+                used += mine.count
+                line("\(s[2]) at \(Int(y))", mine)
+            }
+            log("SECTION \(label) all \(all.count), in sections \(used)")
+        }
+    }
+
     func dump(_ label: String) {
         log(String(format: "PEAK %@ %.0fMB in %d painted of %d layers at %.1fs", label, peak.mb, peak.painted, peak.total, peak.at))
         log("SERIES total/painted/MB " + series.joined(separator: " ")); series = []
@@ -127,6 +160,7 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
             }
             for (k, v) in g.sorted(by: { $0.value.1 > $1.value.1 }).prefix(40) { log(String(format: "  %6.1fMB in %3d layers  %@", v.1, v.0, k)) }
         }
+        if env["PROBE_TOP"] == "1" { bySection(label) }
         web.evaluateJavaScript("""
         (function(){const a=document.getAnimations?document.getAnimations():[];const im=[...document.images];const done=im.filter(i=>i.complete&&i.naturalWidth);
         const u={};done.forEach(i=>{const s=i.currentSrc;const w=+(/[?&]w=(\\d+)/.exec(s)||[])[1]||i.naturalWidth;u[s]=w*w*(i.naturalHeight/i.naturalWidth)*4});

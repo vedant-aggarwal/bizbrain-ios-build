@@ -87,7 +87,7 @@ def one(name, url, mode, secs, js):
     (OUT / f"{name}.series.csv").write_text("\n".join(f"{t:.1f}," + ",".join(f"{k}={v:.0f}" for k, v in sorted(n.items())) for t, n in series))
     print(f"## {name:26s} peak web {peak.get('WebContent', 0):6.0f} MB (lifetime {peak.get('WebContent_life', 0):.0f})  gpu {peak.get('GPU', 0):6.0f} (lifetime {peak.get('GPU_life', 0):.0f})  app {peak.get('App', 0):6.0f}  deaths {deaths}", flush=True)
     for line in txt.splitlines():
-        if any(w in line for w in ("LAYERS", "PEAK", "SERIES", "PAGE", "DIED", "fail", "bottom")):
+        if any(w in line for w in ("LAYERS", "PEAK", "SERIES", "SECTION", "PAGE", "DIED", "fail", "bottom")):
             print("   " + line[:1500], flush=True)
 
 

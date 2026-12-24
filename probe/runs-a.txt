@@ -1,7 +1,4 @@
-# The burst right after load, live page
+# After the 24 Dec fix
 warm | https://miniaturebazar.in/policies/terms | - | 10 | -
-base-home | https://miniaturebazar.in/ | - | 14 | -
-base-pos | https://miniaturebazar.in/ | pos:1900 | 14 | -
-v-no-reveal | https://miniaturebazar.in/ | pos:1900 | 14 | no-reveal.js
-v-hide-at-once | https://miniaturebazar.in/ | pos:1900 | 14 | hide-at-once.js
-v-hide-at-once-no-blur | https://miniaturebazar.in/ | pos:1900 | 14 | hide-at-once-no-blur.js
+fix-home | https://miniaturebazar.in/ | - | 15 | -
+fix-scroll | https://miniaturebazar.in/ | scroll | 36 | -

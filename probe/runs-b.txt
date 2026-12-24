@@ -1,6 +1,3 @@
 warm | https://miniaturebazar.in/policies/terms | - | 10 | -
-v-no-reveal-blur | https://miniaturebazar.in/ | pos:1900 | 14 | no-reveal-blur.js
-v-no-clones | https://miniaturebazar.in/ | pos:1900 | 14 | no-clones.js
-v-no-backdrop | https://miniaturebazar.in/ | pos:1900 | 14 | no-backdrop.js
-v-all-off | https://miniaturebazar.in/ | pos:1900 | 14 | all-off.js
-base-scroll | https://miniaturebazar.in/ | scroll | 34 | -
+fix-pos | https://miniaturebazar.in/ | pos:1900 | 15 | -
+fix-light | https://miniaturebazar.in/ | scroll | 36 | light.js
