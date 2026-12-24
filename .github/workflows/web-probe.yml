@@ -15,7 +15,7 @@ jobs:
         target: [{runner: xcode-27, ios: "27.2"}]
         runs: [runs-a.txt, runs-b.txt]
     runs-on: ${{ matrix.target.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     env:
       IOS: ${{ matrix.target.ios }}
     steps:

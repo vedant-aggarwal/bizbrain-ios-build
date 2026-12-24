@@ -39,8 +39,15 @@ def procs():
     return res
 
 
-def sim(*a, **k):
-    return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True, **k)
+def sim(*a):
+    # A slow machine can hang on any of these for many minutes; a job that runs over its limit loses its whole log.
+    try:
+        return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        print("   (simctl", a[0], "took over 90 s)", flush=True)
+
+
+START = time.time()
 
 
 def one(name, url, mode, secs, js):
@@ -76,12 +83,15 @@ def one(name, url, mode, secs, js):
             dumped = True
             for pid, kind in procs().items():
                 if kind in ("WebContent", "GPU") and (usage(pid) or (0,))[0] > 60 * 1048576:
-                    f = subprocess.run(["footprint", str(pid)], capture_output=True, text=True).stdout
+                    f = subprocess.run(["footprint", str(pid)], capture_output=True, text=True, timeout=60).stdout
                     (OUT / f"{name}.{kind}.{pid}.footprint.txt").write_text(f)
         time.sleep(0.35)
     sim("io", UDID, "screenshot", "--type=jpeg", str(OUT / f"{name}-end.jpg"))
     sim("terminate", UDID, "local.webprobe")
-    p.wait(timeout=20)
+    try:
+        p.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        p.kill()
     log.close()
     txt = (OUT / f"{name}.log").read_text(errors="replace")
     deaths = txt.count("WEB PROCESS DIED")
@@ -94,6 +104,9 @@ def one(name, url, mode, secs, js):
 
 runs = [l for l in (HERE / (sys.argv[3] if len(sys.argv) > 3 else "runs.txt")).read_text().splitlines() if l.strip() and not l.startswith("#")]
 for r in runs:
+    if time.time() - START > 38 * 60:
+        print("!! out of time before", r, flush=True)
+        break
     try:
         one(*[x.strip() for x in r.split("|")])
     except Exception as e:

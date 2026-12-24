@@ -79,7 +79,7 @@ final class ProbeVC: UIViewController, WKNavigationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { self.flick() }
     }
     func settle(_ tries: Int = 0) {
-        guard wantY > 0, tries < 40 else { return }
+        guard wantY > 0, tries < 600 else { return }
         let sv = web.scrollView
         if sv.contentSize.height > wantY + sv.bounds.height { sv.setContentOffset(CGPoint(x: 0, y: wantY), animated: false); log("at y=\(Int(wantY))"); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.settle(tries + 1) }
