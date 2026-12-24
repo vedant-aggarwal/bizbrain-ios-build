@@ -1,2 +1,2 @@
-base-old-reload | https://baseball-complete-click-mothers.trycloudflare.com/ | pos:1900,reload:7 | 34 | -
-fix-new-reload | https://miniaturebazar.in/ | pos:1900,reload:7 | 34 | -
+base-old-pos | https://baseball-complete-click-mothers.trycloudflare.com/ | pos:1900 | 16 | -
+fix-new-pos | https://miniaturebazar.in/ | pos:1900 | 16 | -
