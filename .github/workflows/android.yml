@@ -57,14 +57,45 @@ jobs:
       - name: A look at it
         if: ${{ inputs.look }}
         continue-on-error: true
+        timeout-minutes: 13
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          REVIEW_PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           script: bash "$APP/look.sh" "$GITHUB_WORKSPACE/out"
+      # the emulator draws without a graphics card, and has died drawing the silk
+      - name: Did it get to the end
+        if: ${{ inputs.look }}
+        run: |
+          pkill -f qemu-system || true; sleep 3
+          if [ -f out/done.txt ]; then echo AGAIN=no >> $GITHUB_ENV; else echo AGAIN=yes >> $GITHUB_ENV; mkdir -p out/first; mv out/a*.png out/first/ 2>/dev/null || true; fi
+      - name: Again, without the silk
+        if: ${{ inputs.look && env.AGAIN == 'yes' }}
+        continue-on-error: true
+        timeout-minutes: 13
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          REVIEW_PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
+          script: bash "$APP/look.sh" "$GITHUB_WORKSPACE/out" "--disable-webgl --disable-webgl2 --disable-gpu-rasterization"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
