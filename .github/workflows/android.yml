@@ -1,0 +1,73 @@
+# Builds BizBrain for Android: the signed bundle for Google Play, the same as an
+# APK, and pictures of it on an emulator. Branch silk; the source is encrypted in
+# src.bin like the iPhone app's (this repo is public only so runners are free).
+# Secrets: SRC_KEY, ANDROID_KEYSTORE (base64), ANDROID_KEYSTORE_PASSWORD.
+name: Android build
+on:
+  workflow_dispatch:
+    inputs:
+      look:
+        description: Open it on an emulator and take pictures
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source
+        env:
+          SRC_KEY: ${{ secrets.SRC_KEY }}
+          KEY64: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" out
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SRC_KEY -in src.bin | tar -xzf - -C "$RUNNER_TEMP/app"
+          echo "$KEY64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "APP=$RUNNER_TEMP/app/android" >> $GITHUB_ENV
+          cat build.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.5.1
+      - name: Bundle and APK
+        env:
+          KEYSTORE: ${{ runner.temp }}/upload.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true
+          cd "$APP" && gradle --no-daemon --console=plain bundleRelease assembleRelease > "$RUNNER_TEMP/gradle.log" 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong|> " "$RUNNER_TEMP/gradle.log" | sed "s#$RUNNER_TEMP#.#g" | head -40; exit 1; }
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/out/bizbrain-$VERSION_CODE.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/out/bizbrain-$VERSION_CODE.apk"
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/36* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$GITHUB_WORKSPACE/out/bizbrain-$VERSION_CODE.apk" | grep -i "sha-256"
+          "$bt/aapt2" dump badging "$GITHUB_WORKSPACE/out/bizbrain-$VERSION_CODE.apk" | grep -E "^package|sdkVersion|targetSdk|uses-permission|application-label:"
+          ls -la "$GITHUB_WORKSPACE/out"
+      - name: KVM for the emulator
+        if: ${{ inputs.look }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: A look at it
+        if: ${{ inputs.look }}
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: bash "$APP/look.sh" "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: out
+          retention-days: 7
