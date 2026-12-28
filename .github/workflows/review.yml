@@ -1,0 +1,86 @@
+# A simulated store reviewer: the app in a simulator, on the live server, with
+# the reviewers' login (a made-up shop). Nothing is signed or sent to Apple.
+# Secrets: SRC_KEY, REVIEW_EMAIL, REVIEW_PASSWORD. The artifact holds only
+# pictures of the made-up shop and the checks' own lines.
+name: Simulated reviewer
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac to run on
+        default: macos-26
+      devices:
+        description: Simulators, one job each (a JSON list of patterns)
+        default: '["iPhone \\d+ Pro Max", "iPad Air 11.*|iPad \\(A16\\)|iPad Air.*"]'
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.devices) }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source
+        env:
+          SRC_KEY: ${{ secrets.SRC_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" /tmp/shots
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SRC_KEY -in src.bin | tar -xzf - -C "$RUNNER_TEMP/app"
+          echo "APP=$RUNNER_TEMP/app" >> $GITHUB_ENV
+          cat build.txt
+      - name: Xcode project
+        run: |
+          if [ "$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)" -lt 26 ]; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          fi
+          xcodebuild -version
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen >/dev/null
+          cd "$APP/ios" && xcodegen generate --quiet
+      - name: Simulator
+        env:
+          WANT: ${{ matrix.device }}
+        run: |
+          pick=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          devs = json.load(sys.stdin)["devices"]
+          ver = lambda rt: tuple(int(x) for x in re.findall(r"\d+", rt.rsplit(".", 1)[-1]))
+          ios = sorted(((rt, d) for rt, ds in devs.items() if "iOS" in rt for d in ds), key=lambda p: ver(p[0]))
+          hits = [(rt, d) for rt, d in ios if re.fullmatch(os.environ["WANT"], d["name"])]
+          if hits:
+              rt, d = hits[-1]; print(d["udid"], d["name"], rt.rsplit(".", 1)[-1])
+          ')
+          [ -n "$pick" ] || { echo "No such simulator"; xcrun simctl list devices available | head -40; exit 1; }
+          echo "UDID=${pick%% *}" >> $GITHUB_ENV
+          echo "Simulator: ${pick#* }" | tee /tmp/shots/device.txt
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "${pick%% *}" && xcrun simctl bootstatus "${pick%% *}" -b > /dev/null
+          xcrun simctl status_bar "${pick%% *}" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+      - name: The review
+        env:
+          TEST_RUNNER_REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          TEST_RUNNER_REVIEW_PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+        run: |
+          set +e
+          xcodebuild test -project "$APP/ios/BizBrain.xcodeproj" -scheme Checks -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
+            -parallel-testing-enabled NO -only-testing:BizBrainUITests/ReviewTests > "$RUNNER_TEMP/xcode.log" 2>&1
+          code=$?
+          sed "s#$RUNNER_TEMP#.#g" "$RUNNER_TEMP/xcode.log" | grep -E "error:|Test Case .*(passed|failed|skipped)|\*\* " | sort -u | head -60 | tee /tmp/shots/result.txt
+          exit $code
+      - name: Small enough for a slow line
+        if: always()
+        run: |
+          cp ~/Library/Logs/DiagnosticReports/BizBrain* /tmp/shots/ 2>/dev/null || true
+          for f in /tmp/shots/r*.png; do sips -Z 1100 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
+          ls -la /tmp/shots | head -50
+          echo "ART=review-$(sed -E 's/Simulator: //; s/ iOS.*//; s/[^A-Za-z0-9]+/-/g' /tmp/shots/device.txt)" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.ART }}
+          path: /tmp/shots
+          retention-days: 3
